@@ -416,5 +416,16 @@
       "ja": "ja/wiki/opencode-termux/release/Push261105",
       "es": "es/wiki/opencode-termux/release/Push261105"
     }
+  },
+  "wiki/opencode-termux/release/Push261128": {
+    "title": "Push261128 Release (v2 2.2.6→2.3.2 + v1 1.19.5-3)",
+    "status": "full",
+    "alternates": {
+      "en": "en/wiki/opencode-termux/release/Push261128",
+      "zh_CN": "zh_CN/wiki/opencode-termux/release/Push261128",
+      "zh_TW": "zh_TW/wiki/opencode-termux/release/Push261128",
+      "ja": "ja/wiki/opencode-termux/release/Push261128",
+      "es": "es/wiki/opencode-termux/release/Push261128"
+    }
   }
 }
