@@ -352,17 +352,40 @@ jobs:
           } > build/mirrorlist-deb/DEBIAN/postinst
           chmod 0755 build/mirrorlist-deb/DEBIAN/postinst
           : > "build/mirrorlist-deb/$DEB_DATA/etc/apt/sources.list.d/hope2333.list"
-          for r in "${REPOS[@]}"; do
-            apt_base="https://github.com/Hope2333/$r/releases/latest/download/"
-            [ -z "${REPO_PIN[$r]:-}" ] || apt_base="https://github.com/Hope2333/$r/releases/download/${REPO_PIN[$r]}/"
-            [ -z "${APT_REPO_PIN[$r]:-}" ] || apt_base="https://github.com/Hope2333/$r/releases/download/${APT_REPO_PIN[$r]}/"
-            printf 'deb [trusted=yes arch=aarch64] %s ./\n' "$apt_base" >> "build/mirrorlist-deb/$DEB_DATA/etc/apt/sources.list.d/hope2333.list"
-          done
+          # Deb payloads are mirrored onto this Pages flat repo: github.com is
+          # unreachable for some users while Pages works, so one source line
+          # covers every family (the mirror step below fills this directory).
+          printf 'deb [trusted=yes arch=aarch64] https://hope2333.github.io/repo/Termux/apt/ ./\n' >> "build/mirrorlist-deb/$DEB_DATA/etc/apt/sources.list.d/hope2333.list"
           # -Zxz: dpkg >= 1.21 defaults to zstd, which Termux dpkg cannot read
           # ("unknown compression for member control.tar.zst" — issue #49 follow-up).
           dpkg-deb --build --root-owner-group -Zxz build/mirrorlist-deb "hope2333-mirrorlist_${FULLVER}_aarch64.deb"
           # g. apt flat bootstrap on io
           cp "hope2333-mirrorlist_${FULLVER}_aarch64.deb" _site/repo/Termux/apt/
+          # Mirror the newest .deb of every package onto this Pages flat repo so
+          # apt never needs github.com (unreachable for some users). Bounded by
+          # design: one deb per package name, ~300MB, under the 1GB Pages limit.
+          for r in "${REPOS[@]}"; do
+            pin="${APT_REPO_PIN[$r]:-${REPO_PIN[$r]:-}}"
+            rel="latest/download"
+            [ -n "$pin" ] && rel="download/$pin"
+            base="https://github.com/Hope2333/$r/releases/$rel"
+            if curl -fsSL --retry 3 "$base/Packages.gz" -o "/tmp/pkgs-$r.gz" 2>/dev/null; then
+              gunzip -c "/tmp/pkgs-$r.gz" | awk -v RS="" -F"\n" '
+                { pkg=""; ver=""; fn="";
+                  for (i=1;i<=NF;i++) {
+                    if ($i ~ /^Package: /) pkg=substr($i,10);
+                    if ($i ~ /^Version: /) ver=substr($i,10);
+                    if ($i ~ /^Filename: /) fn=substr($i,11);
+                  }
+                  if (pkg!="" && fn!="") print pkg"|"ver"|"fn }' \
+                | sort -t"|" -k1,1 -k2,2V | awk -F"|" '{last[$1]=$3} END{for(p in last) print last[p]}' \
+                | while read -r fn; do
+                    [ -n "$fn" ] || continue
+                    curl -fsSL --retry 3 -o "_site/repo/Termux/apt/$fn" "$base/$fn" 2>/dev/null \
+                      || echo "    WARN: could not mirror $fn"
+                  done
+            fi
+          done
           ( cd _site/repo/Termux/apt && dpkg-scanpackages . /dev/null > Packages && gzip -9kc Packages > Packages.gz && apt-ftparchive release . > Release )
 
       - name: Build pacman repo
